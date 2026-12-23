@@ -3,10 +3,14 @@ title = "Matthias Görgens"
 sort_by = "date"
 +++
 
-I write about OCaml, Rust, and property-based testing. Recent work:
-[tapecheck](https://github.com/matthiasgoergens/tapecheck), a
-Conjecture-style choice-tape shrink engine for base_quickcheck, and
-[the same idea for Rust's proptest](https://github.com/proptest-rs/proptest/pull/658).
-I'm also writing down the design ideas from
-[Mozak's zkVM](https://github.com/0xmozak/mozak-vm) — where I was
-CTO — that we never published.
+I'm Matthias Görgens, a systems engineer in Singapore. I write about
+filesystems, performance, property-based testing and the occasional
+broken cipher.
+
+Recent work: bug fixes in the Linux kernel, bcachefs, OpenZFS, DuckDB,
+CPython and Lean; swap file support for bcachefs, still under review;
+and [tapecheck](https://github.com/matthiasgoergens/tapecheck), a
+Conjecture-style choice-tape shrink engine for OCaml's base_quickcheck,
+with [the same idea for Rust's proptest](https://github.com/proptest-rs/proptest/pull/658).
+I'm also writing down the design ideas we never published from
+[Mozak's zkVM](https://github.com/0xmozak/mozak-vm), where I was CTO.
