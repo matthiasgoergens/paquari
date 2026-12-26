@@ -116,7 +116,8 @@ These aren't merged. It's a selection.
 ## My own projects
 
 - [Tapecheck](https://github.com/matthiasgoergens/tapecheck) (OCaml) shrinks failing `base_quickcheck` tests the way Python's Hypothesis does, without changes to existing generators. It needs [a small hook in splittable_random](https://github.com/janestreet/splittable_random/pull/2), which is still a draft.
-- [linear-matroid](https://github.com/matthiasgoergens/linear-matroid) (Lean 4) has a proof that a deterministic algorithm picks an optimal set under nested quotas with at most 35 comparisons per element. The background is in my post on [the shy heap](@/posts/shy-heap.md).
+- [linear-matroid](https://github.com/matthiasgoergens/linear-matroid) (Lean 4) is my ongoing investigation into optimising matroids in linear time. For laminar matroids, where quotas are nested or disjoint, it has a proof that a deterministic algorithm picks an optimal set with at most 35 comparisons per element. For matroids in general, the question is still open there. The background is in my post on [the shy heap](@/posts/shy-heap.md). The [Sync Heap paper](https://arxiv.org/abs/2608.07134) by Berendsohn, Gorbachev and Kozma mentions my Stack Exchange answer with a linear-time algorithm for unit-time scheduling, as independent work.
+- [Two-time pad](@/posts/two-time-pad.md) is an old ITA Software hiring puzzle: two messages are encrypted with the same one-time pad, and you have to recover both. It took me a long time and led me to explore small language models. In the end, a character 5-gram and a beam search broke it.
 - [lean-float-roundtrip](https://github.com/matthiasgoergens/lean-float-roundtrip) (Lean 4) proves that a parser reads back every finite double from a model of Lean's float printer.
 - [smb-speedrun-proof](https://github.com/matthiasgoergens/smb-speedrun-proof) (Lean 4) proves a minimum time for Super Mario Bros., given assumptions about route, movement and timing that the repository lists.
 - [powerup-check](https://github.com/matthiasgoergens/powerup-check) uses SymbiYosys to check whether a chip's outputs after reset depend on its power-up state.
@@ -129,4 +130,4 @@ And some one-offs, for fun:
 
 - [Div7](https://github.com/matthiasgoergens/Div7) (Haskell, 2010) prints a regular expression that matches exactly the decimal numbers divisible by 7. It's about 25,000 characters long. Somebody else found it and made it a code golf, where [Griffin's program](https://codegolf.stackexchange.com/a/3505/32575) gets a shorter one.
 - [Quine](https://github.com/matthiasgoergens/Quine) is a C program that prints its own source code, written to be as clear as possible.
-- [Sling Blade Runner](https://github.com/matthiasgoergens/SlingBladeRunner) (Python) finds the longest chain of overlapping movie titles in ITA Software's old hiring puzzle. The answer is 310 titles, and [I wrote it up](@/posts/sling-blade-runner.md).
+- [Sling Blade Runner](https://github.com/matthiasgoergens/SlingBladeRunner) (Python) is a quick solution to another ITA Software puzzle, the longest chain of overlapping movie titles. [It's 310 titles long](@/posts/sling-blade-runner.md).
