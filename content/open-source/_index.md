@@ -3,7 +3,11 @@ title = "Open source work"
 template = "about.html"
 +++
 
-Most of my open source work is fixing bugs in other people's code, in filesystems above all. This page links what has been merged, with separate sections near the end for work that's still open and for projects of my own. The counts are from 26 December 2026.
+Most of my open source work is reproducers and bug fixes for other people's code, in filesystems above all. I concentrate on those because they're easy for maintainers to review. When somebody has already reported the bug, it's also clear that a fix is wanted. Otherwise it's easy to overload maintainers these days.
+
+In a few projects I'm also interested in the features and the design, like bcachefs, CPython and Lean. And some things I do for fun, as one-off projects, like [a regular expression for divisibility by 7](https://github.com/matthiasgoergens/Div7).
+
+This page links what has been merged, with separate sections near the end for work that's still open and for projects of my own. The counts are from 26 December 2026.
 
 If you only want to look at a few things, I'd start with these.
 
@@ -120,3 +124,9 @@ These aren't merged. It's a selection.
 - [binary-relations](https://github.com/matthiasgoergens/binary-relations) (OCaml) treats relations as ordinary values. The library chooses the indexes.
 - [git-snap-fs](https://github.com/matthiasgoergens/git-snap-fs) (Rust) mounts a Git repository's commits, branches and tags as a read-only filesystem.
 - [packet-tide](https://github.com/matthiasgoergens/packet-tide) (Rust) transfers files over UDP with authentication, but doesn't encrypt them yet.
+
+And some one-offs, for fun:
+
+- [Div7](https://github.com/matthiasgoergens/Div7) (Haskell, 2010) prints a regular expression that matches exactly the decimal numbers divisible by 7. It's about 25,000 characters long. Somebody else found it and made it a code golf, where [Griffin's program](https://codegolf.stackexchange.com/a/3505/32575) gets a shorter one.
+- [Quine](https://github.com/matthiasgoergens/Quine) is a C program that prints its own source code, written to be as clear as possible.
+- [Sling Blade Runner](https://github.com/matthiasgoergens/SlingBladeRunner) (Python) finds the longest chain of overlapping movie titles in ITA Software's old hiring puzzle. The answer is 310 titles, and [I wrote it up](@/posts/sling-blade-runner.md).
