@@ -54,7 +54,7 @@ Aristotle got the specification and the file, but not my prediction. It answered
 
 In hindsight, you don’t need a prover to find this bug at all. Once the words are 8 bits wide, an ordinary test with an ordinary comparison function hangs at 110 elements. If you have code with a special case at a word boundary, making the words tiny is a cheap trick, and I’ll be using it again.
 
-I also asked about version 1.2.5 exactly as released, with 64-bit words. After 28 hours Aristotle still hadn’t decided whether that one is safe.
+I also asked about version 1.2.5 exactly as released, with 64-bit words. I stopped that run after 32 hours, and Aristotle still hadn’t settled whether it is safe for every size. It does report a proof that up to 55,555,780,070,575 elements are safe, under two assumptions that it added itself. That is one below the size I’d worked out, which I hadn’t told it. But it sent neither the proof nor a counterexample for the next size, so I don’t count this run as confirming the bug.
 
 ## Other checks that should never be needed
 
