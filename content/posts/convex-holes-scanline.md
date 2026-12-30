@@ -1,191 +1,85 @@
 +++
 title = "Scanning for convex holes"
 date = 2026-08-17
-draft = true
-description = "I revived my 2010 Haskell solution to Project Euler 252 to find out why it was slow. It was slow because it was wrong, wrong because of one word, and slower than the standard approach for a reason worth measuring: its search states genuinely cannot be merged. Plus a Lean port, and a machine-checked proof of the lemma I kept getting almost wrong."
+description = "I went back to my 2010 Haskell solution to Project Euler 252 to find out why it was slow. It also gave wrong answers, because of one word. With that fixed, it's still about five times slower than the standard approach."
 +++
 
-In 2010 I solved [Project Euler problem 252](https://projecteuler.net/problem=252)
-— find the largest *hole* in a cloud of 500 pseudo-random points, a
-convex polygon with vertices on the points and no point strictly
-inside — and left behind a Haskell repo whose README apologises: "My
-solution isn't very clever anyway." Sixteen years later I dusted it
-off with two questions. Why does it still build only against a 2010
-GHC? And why was it so slow, when other people's solutions ran in
-seconds — was my *idea* slow, or my implementation?
+In 2010 I solved [Project Euler problem 252](https://projecteuler.net/problem=252). You get 500 pseudo-random points, and you have to find the largest hole: a convex polygon with its corners on the points and no point strictly inside. My README from back then apologises: "My solution isn't very clever anyway."
 
-The modernisation was routine (Stack, `lts-24.55`, a couple of renamed
-imports, one dead symlink). The speed question turned out to be the
-wrong question.
+Sixteen years later I had another look, because I wanted to know why my program was so slow. Was my idea slow, or just my implementation?
 
-## Wrong and slow travelled together
+Getting it to build again was easy. It needed a recent Stack snapshot (`lts-24.55`), a couple of renamed imports, and one dead symlink had to go. Then I noticed that the program was also wrong.
 
-My commit history told the story before the profiler did. One commit
-says "gives right answer for n=500". The next says "solved, but bugs
-seem to remain". HEAD, rebuilt today, produces an answer **65% too
-large** — it confidently reports a "hole" that contains other points.
+## Wrong and slow
 
-The diff between those two commits changes many things at once (a
-breadth-first frontier became a depth-first branch-and-bound), but the
-regression is one word. The working version sorted points
-lexicographically, x then y. The broken version sorts with a
-comparator that compares **x only**. Points sharing an x coordinate —
-plenty, with coordinates drawn from a range of 2000 — now arrive in
-arbitrary order, and the sweep's emptiness invariant quietly assumes
-they don't. Restoring `sort` fixed every size I could test, verified
-three ways: the old breadth-first commit, the fixed depth-first
-version, and an independent Python implementation of a completely
-different algorithm all agree everywhere they were compared.
+One of my old commit messages says "gives right answer for n=500". The next one says "solved, but bugs seem to remain". I built the last version again, and its answer is 65% too large. The 'hole' it finds has other points in it.
 
-The part worth keeping is how the bug and the slowness fed each other.
-The search is a branch-and-bound: it prunes any partial polygon whose
-optimistic bound falls below the best complete hole seen so far. A
-wrong "best" that is 65% too large sounds like it should prune *more*,
-and at n=500 it did — the buggy version was fast there, for the wrong
-reason. But at n=300 the bug produced a *differently* wrong best that
-mis-steered the search into 32 seconds of work the fixed version does
-in 1.7 seconds. If your branch-and-bound has inexplicable performance cliffs,
-check whether it is also wrong. The two travel together, because the
-same quantity — the incumbent best — drives both the answer and the
-pruning.
+A lot changed between those two commits. The search went from breadth-first to depth-first with branch and bound, for example. But the bug is one word. The working version sorted the points by x and then by y. The broken one uses a comparison that only looks at x. The coordinates come from a range of 2000, so plenty of points share an x, and those now arrive in arbitrary order. My sweep relies on them not doing that.
 
-## Anatomy of the scanline
+I put the plain `sort` back, and that fixed every size I tested. To check, I compared three programs: the old breadth-first commit, the fixed depth-first version, and a separate Python program that uses a completely different algorithm. They agree everywhere I compared them.
 
-My 2010 idea was a sweep. Move left to right across the points; carry
-a set of *open* polygons, each a lower chain and an upper chain plus
-two half-plane constraints (`inf`, `sup`) that pin down where the
-polygon may still grow. When the sweep reaches a new point that falls
-inside a polygon's cone, that polygon must decide: absorb the point
-into the lower chain, absorb it into the upper chain, or commit to
-excluding it — above or below — by tightening a constraint. Four
-children per open polygon per interior point, and only the area bound
-keeps that from being exponential.
+The bug also changed how long the search takes. Branch and bound throws away a partial polygon when even an optimistic guess for it can't beat the best hole found so far. If that best is wrong, the search goes wrong with it. At n=500 the best was far too large, so the search could throw away more, and the broken version was fast. At n=300 it had a different wrong best and spent 32 seconds on something the fixed version does in 1.7 seconds.
 
-Fixed, this runs in about 1.9 seconds for n=500 (after replacing the
-per-step re-walk of both chains with an incrementally carried area,
-worth 2.8×). The standard approach people use — I'll get to it — runs
-in 0.37 seconds and carries a worst-case guarantee. So: is the
-scanline *idea* slow?
+So if your branch and bound is oddly slow for some inputs, it might be worth checking whether its answers are right?
 
-## Two failed attempts to share states
+## How the sweep works
 
-The sweep never looks *inside* the chains. Its future depends only on the chain
-heads,
-the two constraints, and the accumulated area — a five-component
-tuple. The chains are dead weight. That suggests a dynamic programme: merge
-search states that agree on the five-tuple, keeping the best area.
+My idea from 2010 goes through the points from left to right and carries a set of open polygons. Each of those has a lower chain and an upper chain of points, plus two constraints that say where it may still grow.
 
-Measured: merging removes **3.1%** of the states. Ninety-seven percent
-of the 80 million surviving states (this is at n=500) are unique, because the constraints
-remember history — every excluded point tightened a cone through that
-particular point — and the two chains' constraints multiply.
+When the sweep gets to a point that's inside the area where a polygon can still grow, there are four things to try. The point can join the lower chain or the upper chain. Or it can stay outside, below or above, and then one of the constraints gets tighter. That's four children for each open polygon and each such point, and only the bound on the area keeps the number of polygons under control.
 
-Second attempt: don't require *equality*, remove *dominated* states.
-There is a genuinely sound dominance relation here — same chain heads,
-at least as much area, and a cone that contains the other's cone on
-the half-strip ahead of the sweep. Because each constraint passes
-through its chain head by construction, cone containment reduces to
-two integer sign tests, and each bucket of states becomes a
-three-dimensional Pareto frontier. I implemented it, verified it
-still produces correct answers at every size, and measured it.
+With the bug fixed, this took 5.4 seconds for n=500. The program walked along both chains again at every step to work out the area. Carrying the area along instead brought it down to 1.9 seconds.
 
-It removes 3.1%. The same 3.1%. And both experiments charge rent for
-the privilege: the bucket bookkeeping needed to *look* for merges made
-them 25–30× slower than the plain scanline they were meant to
-accelerate. Sharing lost twice. Dominance bought essentially nothing
-beyond deduplication because a state with a wider cone almost always
-paid for it with less accumulated area. The resulting frontier states
-are genuinely incomparable: each carries information the others lack.
-The scanline's problem is its representation rather than its constants.
+The standard approach takes 0.37 seconds. So what about the idea itself?
 
-## The representation that shares
+## Two attempts at sharing work
 
-The approach that works — the standard one for this problem — anchors
-the polygon at its lexicographically smallest vertex
-and decomposes it into the fan of triangles from that anchor.
-Emptiness of the polygon is then *per fan triangle*, because
-consecutive fan vertices are consecutive polygon vertices, so each
-fan chord is a polygon edge. (Almost — the points on the fan's own
-internal diagonals escape every triangle; that is the first trap
-below.) A joint property of the whole polygon becomes a local
-property of each edge, and the DP state collapses to
-"the last edge": every chain history ending in the same edge merges,
-by construction. That is the sharing the scanline could not have, and
-it is why the same computation drops from 1.9 seconds to 0.37, with a
-polynomial worst case in place of data-dependent pruning. (The
-textbook version of this DP is O(n³); my implementation keeps a naive
-emptiness scan and concedes a factor of n in the worst case, but a
-polynomial worst case is a different beast from a branch-and-bound
-that an adversarial input can drive exponential.)
+The sweep never looks inside the chains. What can still happen to a polygon only depends on the two ends of its chains, the two constraints and the area so far. That's five values. So when two polygons agree in the first four, I only need to keep the one with the larger area.
 
-Two facts fall out free of charge, which I had not appreciated before
-writing it down: convexity at the anchor *and* at the closing vertex
-are automatic consequences of processing candidates in angular order,
-with ties on a shared ray broken nearest-first — drop that tie-break
-and a farther-first ordering makes the closing turn collinear. The DP
-only needs to enforce left turns along the chain.
+I tried that, and it removes 3.1% of the states. At n=500 about 80 million states are left, and nearly all of them are different from each other. Every point that a polygon left out has tightened a constraint through that particular point, so the constraints remember a lot of the history.
 
-## The two traps, and a machine-checked apology
+My second attempt was less strict. A state can go if another one has the same chain ends, at least as much area, and can still grow everywhere to the right of the sweep where the first one can. That's sound, and because each constraint goes through the end of its chain, comparing where two states can grow only takes the signs of two integers. What's left for each pair of chain ends is a Pareto frontier in three dimensions. I built it, and it still gave correct answers at every size.
 
-Twice in this exercise my informal geometric reasoning was almost
-wrong in ways that would have survived testing on random inputs.
+It also removes 3.1%. A state with more room to grow almost always has less area, so hardly any state beats another one on both.
 
-First: a point lying exactly on an internal fan diagonal — collinear
-with the anchor and a chain vertex, but closer — is strictly inside
-the polygon without being strictly inside *any* fan triangle. The
-per-edge check misses it; you need a separate exclusion (no interior
-chain vertex may have a closer point on its ray).
+And looking for states to merge isn't free. Both versions were 25 to 30 times slower than the plain sweep they were supposed to speed up.
 
-Second: when I formalised "convex polygon, counter-clockwise", my
-first definition — all consecutive turns strictly left — admits
-**pentagrams**, which wind twice and for which the fan decomposition
-is simply false. The right definition is by supporting lines: every
-vertex lies strictly left of every edge it doesn't belong to.
+## The standard approach
 
-Both traps concern exactly one lemma: *a point is strictly inside a
-convex polygon iff it is strictly inside some fan triangle or on some
-open internal diagonal*. This is the statement the whole fast
-algorithm leans on, and the statement I fumbled twice. So I stated it
-in Lean 4 — integer points, cross products, nothing fancier — and
-handed it to [Aristotle](https://harmonic.fun/), Harmonic's automated
-theorem prover, as *prove or disprove*, with my proof sketch in the
-docstring.
+The usual solution picks the leftmost corner of the polygon (the lowest one, if there's a tie) and cuts the polygon into a fan of triangles from there. Then you can check for points inside one triangle at a time. (Almost. Points on the cuts between the triangles need extra care, see below.)
 
-Fifty-six minutes later it returned a proof. I re-checked it locally
-the paranoid way: the theorem statement is byte-identical to the one I
-submitted, the project builds, there is no `sorry`, and
-`#print axioms` reports `propext`, `Classical.choice`, `Quot.sound` —
-the three classical axioms every ordinary Mathlib proof rests on, and
-nothing else: no leftover `sorry` smuggled in as an axiom, no custom
-assumptions. The
-proof follows the sketch — barycentric expansion of the cross product
-for one direction, a least-index wedge argument for the other — and
-the collinear case, the one I mistrusted most, gets its own explicit
-branch. The lemma now compiles, sorry-free, against current Mathlib.
+That makes it a dynamic programme. For a given first corner, all you need to remember is the last edge, and all chains that end in the same edge can share one entry. My sweep can't do that, because its constraints depend on everything that came before.
 
-## The Lean implementation
+It also has a polynomial worst case. The textbook version takes O(n³). Mine has a naive check for empty triangles, which costs another factor of n in the worst case. My sweep has no such guarantee, and a nasty enough input could make it exponential.
 
-Since the spec was in Lean anyway, I ported the fan DP itself —
-mutable arrays in Lean's imperative do-notation, `Int64` arithmetic — and compiled
-it natively. Same answers at every size. The numbers for n=500:
+When I wrote this down, I noticed something I hadn't appreciated before. The programme only has to check for left turns along the chain. The turns at the first and the last corner come out right on their own, because the points are handled in order of their angle around the first corner. When two points have the same angle, the nearer one has to come first. Otherwise the last turn can end up as a straight line.
 
-| implementation | time |
+## Two mistakes
+
+My reasoning about the geometry was almost right, twice. Tests with random points probably wouldn't have caught either mistake.
+
+The first one is about those cuts. A point can lie on a cut, exactly between the first corner and another one. Then it's strictly inside the polygon, but not strictly inside any of the triangles, and a check of one triangle at a time misses it. So you need an extra rule: no corner in the middle of the chain may have a nearer point at the same angle.
+
+The second one came up when I wrote down what a convex polygon is. I started with 'every turn goes strictly to the left'. But a pentagram does that, too. It goes around twice, and cutting it into a fan doesn't work. What I needed was that every corner lies strictly to the left of every edge that it isn't part of.
+
+Both mistakes are about the same statement: a point is strictly inside a convex polygon exactly when it's strictly inside one of the triangles, or on one of the cuts between them. The fast algorithm depends on that, and I'd got it wrong twice. So I wrote it down in Lean 4, with integer points and cross products, and gave it to [Aristotle](https://harmonic.fun/), Harmonic's automated prover. I asked it to prove or disprove the statement, and put a sketch of my proof in the comment.
+
+It came back with a proof after 56 minutes. I checked it on my own machine. The statement is the one I submitted, the project builds, and there's no `sorry` in it, which is how you mark a gap in Lean. `#print axioms` lists `propext`, `Classical.choice` and `Quot.sound`, the usual three for proofs with Mathlib. The proof follows my sketch, and the case with the point on a cut, which I trusted least, gets its own branch.
+
+## In Lean
+
+Since the statement was in Lean already, I ported the fast algorithm as well, with mutable arrays and `Int64`, and compiled it to native code. It gives the same answers at every size I tried. These are the times for n=500:
+
+| Program | Time |
 |---|---|
-| scanline, 2010, fixed (GHC) | 5.4 s |
-| scanline, incremental area (GHC) | 1.9 s |
-| scanline, shared / Pareto (GHC) | 50–60 s |
-| fan DP (GHC, `-O2`) | 0.37 s |
-| fan DP (Lean, `lake build`) | 0.59 s |
+| Sweep from 2010, bug fixed (GHC) | 5.4 s |
+| Sweep, carrying the area along (GHC) | 1.9 s |
+| Sweep, with either way of sharing (GHC) | 50–60 s |
+| Fan of triangles (GHC, `-O2`) | 0.37 s |
+| Fan of triangles (Lean, `lake build`) | 0.59 s |
 
-One footgun worth recording: my first Lean binary, compiled by hand
-with `lean -c` and `leanc -O3`, ran the same workload in 1.18 s —
-twice as slow as what `lake build` produces with no flags at all.
-Benchmark the build system's output, not your hand-rolled pipeline.
-Lean landing within 1.6× of GHC on array-crunching code, while the
-same repo holds a machine-checked proof of the algorithm's key lemma,
-is a combination I did not have in 2010.
+My first Lean binary took 1.18 seconds. I had compiled that one by hand with `lean -c` and `leanc -O3`, and plain `lake build` turned out to be twice as fast. So measure what the build system gives you.
 
-The remaining gap, for a future post: proving the DP itself correct
-against the spec — the fan lemma was the hard geometric core, but the
-induction connecting the DP table to "maximum hole" is still on
-paper.
+So Lean takes about 1.6 times as long as GHC here.
+
+What's missing is a proof of the whole algorithm. Aristotle proved the statement about the triangles. That the table really ends up with the largest hole is still only an argument on paper.
