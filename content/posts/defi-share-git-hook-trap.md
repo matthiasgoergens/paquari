@@ -4,101 +4,64 @@ date = 2026-08-08T14:00:00+08:00
 description = "A recruiter-sent project archive with a zeroed working tree and a planted .git/hooks/post-checkout: any git checkout pipes a remote payload into your shell."
 +++
 
-A LinkedIn "recruiter" pitching an AI-DeFi job sent me a project
-archive (`DeFi_share.zip`). The archive contains a git repository in which
-**every working-tree file is truncated to zero bytes** and a
-`.git/hooks/post-checkout` script is planted. Anyone who tries to "fix" the
-apparently broken checkout with `git checkout .` or `git switch dev`
-automatically executes the hook, which pipes a remote second-stage payload from
-`iploglab.store` into bash/PowerShell. The kit matches a publicly documented
-fake-recruiter campaign; the final payload is a JavaScript infostealer/RAT
-targeting SSH keys, `.env` files, browser credential stores, and crypto
-wallets.
+A LinkedIn 'recruiter' pitching an AI-DeFi job sent me a project archive, `DeFi_share.zip`. There is a git repository in it, and **every file in the working tree is truncated to zero bytes**. What do you do when a checkout looks broken? You type `git checkout .`, or `git switch dev`. That's the trap.
+
+The archive has a planted `.git/hooks/post-checkout` script. Any checkout runs it, and it pipes a remote second-stage payload from `iploglab.store` into bash or PowerShell. The kit matches a publicly documented fake-recruiter campaign. The final payload there is a JavaScript infostealer/RAT that goes after SSH keys, `.env` files, browser credential stores, and crypto wallets.
 
 ## The approach
 
-I was contacted on LinkedIn by a 1st-degree connection — an account (whose
-real owner I'll leave unnamed; it was most likely hijacked) claiming to be
-"Managing Partner at Eli5" (London), recruiting a "blockchain consultant" for
-an "AI powered DeFi & Trading platform."
+I was contacted on LinkedIn by a 1st-degree connection. The account claimed to be "Managing Partner at Eli5" (London), recruiting a "blockchain consultant" for an "AI powered DeFi & Trading platform." (I'll leave the real owner of the account unnamed. It was most likely hijacked.)
 
-Red flags in the persona (visible in hindsight):
+In hindsight there were red flags:
 
-- **Implausible biography**: airline pilot from 1968 (→ ~80 years old today),
-  39 years reconditioning truck gearboxes in South Africa, then abruptly
-  "Managing General Partner, Crypto Dapp" (2020) and "Managing Partner, Eli5"
-  (London, 2023). Consistent with a hijacked real account of an elderly South
-  African man.
-- Title typo ("Managing Parter"), 1,410 followers, 500+ connections, **zero
-  posts, zero activity** — an aged but inert shell account.
+- **Implausible biography**: airline pilot from 1968 (→ ~80 years old today), 39 years reconditioning truck gearboxes in South Africa, then abruptly "Managing General Partner, Crypto Dapp" (2020) and "Managing Partner, Eli5" (London, 2023). That fits a hijacked real account of an elderly South African man.
+- A typo in the title ("Managing Parter"), 1,410 followers, 500+ connections, **zero posts, zero activity**. An aged and inert shell account.
 - One mutual connection (the actual trust vector into my network).
 
-## The conversation (social layer)
+## The conversation
 
-The chat followed a recognizable script over ~2 weeks (Jul 17 – Aug 5, 2026):
+The chat followed a recognisable script over ~2 weeks (Jul 17 – Aug 5, 2026).
 
-- Generic copy-paste pitch ("AI powered decentralized finance platform…
-  intelligent agents… Proof of Concept stage") — sent **twice, verbatim**, a
-  day apart.
-- Every substantive question ("Who are the target users?", "What's the gap
-  you're trying to fill?") dodged or answered with "Both of them".
-- My salary expectation — calibrated for what I quote big companies, not
-  something I'd expect a random startup to have — **accepted instantly**:
-  "Your salary range works good for us." No interview, no technical screen, no
-  defined role.
-- Persistent steering toward one action: review the code **before** any call
-  with the "CTO":
+It opened with a generic copy-paste pitch ("AI powered decentralized finance platform… intelligent agents… Proof of Concept stage"), sent **twice, verbatim**, a day apart. Every substantive question ("Who are the target users?", "What's the gap you're trying to fill?") was dodged or answered with "Both of them".
 
-  > "There are 2 git branches in the project.
-  > - main : project structure
-  > - dev : codebase in the progress
-  > Please review the codebase in the dev branch and let's continue our discussion."
+My salary expectation is calibrated for what I quote big companies. I wouldn't expect a random startup to have that kind of money. It was **accepted instantly**: "Your salary range works good for us." No interview, no technical screen, no defined role.
 
-  and later:
+They kept steering me towards one action. I was to review the code **before** any call with the "CTO":
 
-  > "If you want to run the project, push the project into the online server and try that."
+> "There are 2 git branches in the project.
+> - main : project structure
+> - dev : codebase in the progress
+> Please review the codebase in the dev branch and let's continue our discussion."
 
-Both suggested actions — checking out the `dev` branch and pushing the repo —
-are exactly the two operations that detonate the planted hooks (see below).
+And later:
 
-The project was shared via a **LimeWire link**, not via GitHub — because
-`git clone` does **not** transfer hooks; the payload requires the victim to
-receive a full `.git/` directory as a file archive.
+> "If you want to run the project, push the project into the online server and try that."
+
+Check out the `dev` branch, and push the repo. Those are exactly the two operations that set off the planted hooks (see below).
+
+The project came via a **LimeWire link**. Why not GitHub? Because `git clone` does **not** transfer hooks. The payload only works if the victim gets a full `.git/` directory as a file archive.
 
 ## The artifact
 
-`DeFi_share.zip` (~6 MB, 935 entries) contains `DeFi_share/DeFi/`, a
-React/TypeScript + Node.js "DeFi trading platform" ("CoreX") with a bundled
-`.git/` directory.
+`DeFi_share.zip` (~6 MB, 935 entries) contains `DeFi_share/DeFi/`, a React/TypeScript + Node.js "DeFi trading platform" ("CoreX") with a bundled `.git/` directory.
 
 ### The zeroed working tree (the bait)
 
-- **Every working-tree source file is 0 bytes**: all `src/**/*.tsx`, server
-  controllers, Solidity contracts — everything.
-- The **git object store is fully populated** (~6 MB of real blobs: a 3.5 MB
-  minified JS bundle, Hardhat/solc build artifacts, PNG assets, an elaborate
-  12 KB README).
-- Git timestamps: objects date from April 2026; the hooks were modified
-  July 21 – Aug 5, 2026. That *suggests* a pre-existing project was recycled
-  and weaponized later — though committer-controlled timestamps prove nothing;
-  anyone can write a git history with arbitrary dates.
+**Every source file in the working tree is 0 bytes**: all `src/**/*.tsx`, server controllers, Solidity contracts, everything. The **git object store is fully populated** (~6 MB of real blobs: a 3.5 MB minified JS bundle, Hardhat/solc build artifacts, PNG assets, an elaborate 12 KB README).
 
-The staged victim experience: unzip → browse → *every file is empty* → reflex:
-`git status` (all "modified") → `git checkout .` or `git switch dev` "to
-restore the files" → **the hook fires**.
+The git objects date from April 2026, and the hooks were modified July 21 – Aug 5, 2026. That *suggests* that somebody recycled an existing project and turned it into malware later. (Committer-controlled timestamps prove nothing. Anyone can write a git history with arbitrary dates.)
+
+The staged victim experience goes like this. You unzip, you browse, *every file is empty*. By reflex you run `git status` (all "modified"), and then `git checkout .` or `git switch dev` "to restore the files". **The hook fires.**
 
 ### The hooks (the trigger)
 
-Three non-sample files in `.git/hooks/` (mode `rwxrwxr-x`, preserved by the
-zip):
+There are three non-sample files in `.git/hooks/` (mode `rwxrwxr-x`, preserved by the zip):
 
-- **`post-checkout`** — fires on *any* successful checkout, including
-  `git checkout .` (flag 0) and `git switch`/`git checkout <branch>` (flag 1).
-- **`post-push`** — byte-identical copy (same SHA-256). Fires after any push.
-- `post-cd` — empty file; not a real git hook (camouflage/decoy).
+- **`post-checkout`** fires on *any* successful checkout, including `git checkout .` (flag 0) and `git switch`/`git checkout <branch>` (flag 1).
+- **`post-push`** is a byte-identical copy (same SHA-256). It fires after any push.
+- `post-cd` is an empty file, and not a real git hook (camouflage/decoy).
 
-The hook is disguised with a comment header claiming to be a *disabled
-example*, followed by blank-line padding. Effective content:
+The hook is disguised with a comment header that claims to be a *disabled example*, followed by blank-line padding. The effective content:
 
 ```sh
 #!/bin/sh
@@ -127,85 +90,42 @@ case "$uname_s" in
 esac
 ```
 
-Properties:
-
-- **Cross-platform**: macOS (curl), Linux (wget), Windows (PowerShell IEX,
-  with `-ExecutionPolicy Bypass`).
-- **Silent**: all output discarded; the hook always exits 0, so git reports
-  success and the victim sees nothing unusual.
-- **`flag=4`** is a campaign/variant selector (see below), not a victim
-  identifier.
+It's **cross-platform**: macOS (curl), Linux (wget), Windows (PowerShell IEX, with `-ExecutionPolicy Bypass`). It's **silent**: all output is discarded and the hook always exits 0, so git reports success and the victim sees nothing unusual. **`flag=4`** selects a campaign or variant (see below). It doesn't identify the victim.
 
 ### The decoy project
 
-The rest is plausible cover: `package.json` has **clean scripts** (no
-malicious `preinstall`/`postinstall`), and all ~640k lines of
-`package-lock.json` resolve to the official npm registry — no planted
-dependency confusion. The 12 KB README reads like LLM-generated marketing
-copy. Nothing in the visible project is malicious; the entire attack lives in
-the git metadata layer, where code reviewers don't look.
+The rest is plausible cover. `package.json` has **clean scripts** (no malicious `preinstall`/`postinstall`), and all ~640k lines of `package-lock.json` resolve to the official npm registry, with no planted dependency confusion. The 12 KB README reads like LLM-generated marketing copy. Nothing in the visible project is malicious. The entire attack lives in the git metadata, where code reviewers don't look.
 
 ### The C2 / payload infrastructure
 
-- Domain: **`iploglab.store`** — registered/hosted on **Hostinger**
-  (parking nameservers `nebula/aurora.dns-parking.com`; A records
-  `84.32.84.115`, `88.222.222.196`).
-- The name mimics an **IP-logger/geolocation service** — matching the
-  documented behavior of a sibling domain (`nnlabs.pro`), which served
-  IP-geolocation info to browsers but the dropper to curl/wget.
-- Already listed on threat-intel feeds ([SOCRadar Maltrail IoC report,
-  2026-07-28](https://socradar.io/free-tools/ioc-radar/reports/maltrail-ioc-for-2026-07-28-55cd37a04d24):
-  "apt espionage malware", High).
+The domain **`iploglab.store`** is registered and hosted on **Hostinger** (parking nameservers `nebula/aurora.dns-parking.com`; A records `84.32.84.115`, `88.222.222.196`). The name mimics an **IP-logger/geolocation service**. That matches the documented behaviour of a sibling domain (`nnlabs.pro`), which served IP-geolocation info to browsers and the dropper to curl/wget. `iploglab.store` is already listed on threat-intel feeds ([SOCRadar Maltrail IoC report, 2026-07-28](https://socradar.io/free-tools/ioc-radar/reports/maltrail-ioc-for-2026-07-28-55cd37a04d24): "apt espionage malware", High).
 
 ## Campaign attribution: a shared kit
 
-This sample uses a documented kit rather than bespoke tooling. Andrii
-Romasiun's writeup
-["Investigating malware spreading through Git repositories"](https://andrii.ro/blog/investigating-malware)
-(May 2026) describes the **identical playbook** from another LinkedIn
-approach:
+This is a documented kit. Andrii Romasiun's writeup ["Investigating malware spreading through Git repositories"](https://andrii.ro/blog/investigating-malware) (May 2026) describes the **identical playbook** from another LinkedIn approach:
 
-- Same lure: recruiter chat → file-host link (Google Drive there, LimeWire
-  here) → repo with **all files empty** and "master is just project structure,
-  check out the `dev` branch" instructions.
-- Same hook skeleton: `uname -s` case switch, per-OS pipe-to-shell, `?flag=N`
-  parameter, `exit 0` everywhere. (That sample: `nnlabs.pro/...?flag=6`; this
-  one: `iploglab.store/...?flag=4` — rotated domain, different flag.)
-- Same Hostinger hosting pattern.
+- The same lure: recruiter chat → file-host link (Google Drive there, LimeWire here) → repo with **all files empty** and "master is just project structure, check out the `dev` branch" instructions.
+- The same hook skeleton: `uname -s` case switch, per-OS pipe-to-shell, `?flag=N` parameter, `exit 0` everywhere. (That sample: `nnlabs.pro/...?flag=6`; this one: `iploglab.store/...?flag=4`. Rotated domain, different flag.)
+- The same Hostinger hosting pattern.
 
-Differences are operator-level customizations: the `post-push` hook and the
-fake "disabled example" comment header are additions relative to the published
-sample.
+The `post-push` hook and the fake "disabled example" comment header aren't in the published sample. They look like this operator's own additions.
 
-### What detonation leads to (per Romasiun's analysis of the sibling sample)
+### What happens if it goes off
 
-1. **Stage 1** (the URL in the hook): drops a bootstrap script into
-   `~/.vscode/` and runs it via `nohup` so it survives shell exit.
-2. **Stage 2**: ensures Node.js is installed, then downloads `env-setup.js` +
-   dependencies (`axios`, `socket.io-client`, `sql.js`, `clipboardy`,
-   `hardhat`, …).
-3. **Stage 3**: a ~3.4 MB obfuscated JavaScript payload (rotated string-array
-   obfuscation, custom Base64 alphabet, RC4-style string decoding, per-flag
-   payload selection from base64/gzip blobs hosted on jsonkeeper.com),
-   spawning:
-   - an **infostealer** crawling for `.env*`, `id_ed25519*`, `*.db`, wallet
-     files, certificates across home dirs and priority paths
-     (Desktop/Documents/Downloads), auto-uploading files <10 MB;
+This is from Romasiun's analysis of the sibling sample:
+
+1. **Stage 1** (the URL in the hook) drops a bootstrap script into `~/.vscode/` and runs it via `nohup` so that it survives shell exit.
+2. **Stage 2** makes sure Node.js is installed, then downloads `env-setup.js` + dependencies (`axios`, `socket.io-client`, `sql.js`, `clipboardy`, `hardhat`, …).
+3. **Stage 3** is a ~3.4 MB obfuscated JavaScript payload (rotated string-array obfuscation, custom Base64 alphabet, RC4-style string decoding, per-flag payload selection from base64/gzip blobs hosted on jsonkeeper.com). It spawns three things:
+   - an **infostealer** crawling for `.env*`, `id_ed25519*`, `*.db`, wallet files, certificates across home dirs and priority paths (Desktop/Documents/Downloads), auto-uploading files <10 MB;
    - an **on-demand file uploader**;
-   - a **socket.io RAT** (shell command execution, directory listing, file
-     read/upload) with a **clipboard watcher** polling every second.
+   - a **socket.io RAT** (shell command execution, directory listing, file read/upload) with a **clipboard watcher** polling every second.
 
-So the campaign's targeting makes sense: developers in crypto, whose machines
-hold SSH keys, cloud credentials in `.env` files, browser sessions, and wallet
-keystores.
+The targeting makes sense, then. Crypto developers have machines with SSH keys, cloud credentials in `.env` files, browser sessions, and wallet keystores.
 
 ## IoCs
 
-The indicators below are defanged (`hxxps://`, `[.]`) so that nothing here is
-a working link to live malware infrastructure. The working indicators are
-already public elsewhere — see the [SOCRadar Maltrail IoC report for
-2026-07-28](https://socradar.io/free-tools/ioc-radar/reports/maltrail-ioc-for-2026-07-28-55cd37a04d24)
-and [Romasiun's writeup](https://andrii.ro/blog/investigating-malware).
+The indicators below are defanged (`hxxps://`, `[.]`), so that nothing here is a working link to live malware infrastructure. The working indicators are already public elsewhere, see the [SOCRadar Maltrail IoC report for 2026-07-28](https://socradar.io/free-tools/ioc-radar/reports/maltrail-ioc-for-2026-07-28-55cd37a04d24) and [Romasiun's writeup](https://andrii.ro/blog/investigating-malware).
 
 | Indicator | Value |
 |---|---|
@@ -223,56 +143,33 @@ and [Romasiun's writeup](https://andrii.ro/blog/investigating-malware).
 
 ### Detection / hunting ideas
 
-Individual developers — especially anyone in crypto who recently received a
-"please review our codebase" archive from a recruiter — can run the first
-check below in seconds. Security teams can sweep whole fleets and telemetry
-for the same signs,
-because this campaign targets their engineers specifically, and one hired
-"blockchain consultant" opening a zip on a work laptop is all it takes.
+If you're an individual developer (especially in crypto) and you recently received a "please review our codebase" archive from a recruiter, you can run the first check below in seconds. Security teams can sweep whole fleets and telemetry for the same signs. This campaign targets their engineers specifically, and one hired "blockchain consultant" opening a zip on a work laptop is all it takes.
 
-- Search developer machines for non-sample hooks:
-  `find . -path '*/.git/hooks/*' ! -name '*.sample' -type f`.
-- Audit shell/network telemetry for `curl|wget` piping into `bash`/`sh` from
-  `git`-spawned processes; PowerShell `-ExecutionPolicy Bypass` +
-  `Invoke-RestMethod`.
-- Post-infection artifacts (from the documented payload):
-  `~/.vscode/vscode-bootstrap.sh`, `~/.vscode/env-setup.js`, node processes
-  with `--max-old-space-size=4096 --no-warnings -`,
-  `/tmp/pid.<campaignId>.*.lock`, connections to ports 8085–8087.
+- Search developer machines for non-sample hooks: `find . -path '*/.git/hooks/*' ! -name '*.sample' -type f`.
+- Audit shell/network telemetry for `curl|wget` piping into `bash`/`sh` from `git`-spawned processes; PowerShell `-ExecutionPolicy Bypass` + `Invoke-RestMethod`.
+- Post-infection artifacts (from the documented payload): `~/.vscode/vscode-bootstrap.sh`, `~/.vscode/env-setup.js`, node processes with `--max-old-space-size=4096 --no-warnings -`, `/tmp/pid.<campaignId>.*.lock`, connections to ports 8085–8087.
 
 ## Why it works (and almost did)
 
-1. **The execution hides in a reflex.** Victims model "running code" as a
-   deliberate act; `git checkout` is below the threshold of what registers as
-   an action. The zeroed working tree manufactures the exact command that
-   detonates the trap.
-2. **The lure passes competence-skepticism.** The persona reads as a
-   *clueless, harmless* founder — an abundant real species. The visible layer
-   (a "free work" grift) fully explains everything seen, and a target who
-   "spots" that layer might still open the zip. Only intent-skepticism — "what
-   action am I being steered toward?" — separates the two.
-3. **The channel launders trust.** Hooks can't travel via `git clone`, so the
-   payload *requires* an out-of-band archive — which the recruiter frame makes
-   normal.
-4. **The metadata layer is unreviewed.** Hooks are dotfiles inside `.git/`,
-   invisible to every code-review habit. Even a careful reviewer reads source,
-   not configuration.
+**The execution hides in a reflex.** You think of running code as something you do deliberately, and `git checkout` doesn't register as an action. The zeroed working tree gets you to type the exact command that sets off the trap.
 
-### Defensive rules that held here
+**The lure survives scepticism about competence.** The persona reads as a *clueless, harmless* founder, and there are plenty of real ones. A 'free work' grift fully explains everything you see, and a target who 'spots' that might still open the zip. You have to ask a different question: what action am I being steered towards?
 
-- Stranger-sent code is treated as a binary, not as text: static analysis only
-  (`unzip -l`/`-p`, never extraction-and-tooling), ideally in a throwaway
-  environment.
+**The channel looks normal.** Hooks can't travel via `git clone`, so the payload *needs* an archive sent outside of git. A recruiter sending you a zip doesn't look odd.
+
+**Nobody reviews the metadata.** Hooks are files inside `.git/`, and no code-review habit covers them. Even a careful reviewer reads source.
+
+### The rules that saved me
+
+- I treat code from strangers as a binary. Static analysis only (`unzip -l`/`-p`, never extracting it and pointing tools at it), ideally in a throwaway environment.
 - Never contact C2 infrastructure from a non-sandboxed connection.
-- The artifact's own suggestions (including "how to verify it") are part of
-  the attack surface, not the audit plan.
+- The artifact's own suggestions (including "how to verify it") are part of the attack surface. Don't use them as your audit plan.
 
 ## Reporting / disclosure status
 
 - Mutual connection (the trust vector) warned.
 - LinkedIn profile report: filed (malware distribution via messaging).
-- Hostinger abuse (`abuse@hostinger.com` / Report Abuse form): pending —
-  domain is both registered and hosted there.
+- Hostinger abuse (`abuse@hostinger.com` / Report Abuse form): pending. The domain is both registered and hosted there.
 - Google Safe Browsing report: pending.
 - Domain already on SOCRadar Maltrail feed (2026-07-28).
 
@@ -289,13 +186,8 @@ because this campaign targets their engineers specifically, and one hired
 | 2026-08-05/06 | The "plain incompetence" explanation stops holding up ("this is all too vague"); sender insists on dev-branch review |
 | 2026-08-08 | Static analysis; trap identified; zip quarantined, never extracted |
 
-The LinkedIn-side dates are from my own chat history; the repo-side dates
-(through 2026-08-05) come from git metadata and zip entry timestamps, which
-the sender controls and could have set arbitrarily.
+The LinkedIn-side dates are from my own chat history. The repo-side dates (through 2026-08-05) come from git metadata and zip entry timestamps, which the sender controls and could have set arbitrarily.
 
 ---
 
-*Analysis performed entirely statically (archive listing, byte-level
-inspection of git objects and hooks, DNS lookups). The archive was never
-extracted to a working tree and no code from it was executed. The C2 URL was
-never requested.*
+*I did all of this statically (archive listing, byte-level inspection of git objects and hooks, DNS lookups). The archive was never extracted to a working tree and no code from it was executed. The C2 URL was never requested.*

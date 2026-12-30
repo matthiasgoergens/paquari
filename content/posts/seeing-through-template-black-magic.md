@@ -1,11 +1,10 @@
 +++
 title = "Seeing through the template black magic"
 date = 2026-09-17T19:30:00+08:00
-description = "Boost builds its taus88 random number generator from a tower of nested C++ templates, said to guarantee that the compiler merges everything into optimal code. I check whether plain C functions with constant arguments get the same treatment from GCC and Clang, on x86-64 and RISC-V. They do — with one real caveat."
+description = "Boost builds its taus88 random number generator from a tower of nested C++ templates, said to guarantee that the compiler merges everything into optimal code. I check whether plain C functions with constant arguments get the same treatment from GCC and Clang, on x86-64 and RISC-V. They do, with one real caveat."
 +++
 
-A [recent Hacker News discussion][hn-thread] about Boost's random number
-library featured this typedef:
+A [recent Hacker News discussion][hn-thread] about Boost's random number library featured this typedef:
 
 ```cpp
 typedef xor_combine_engine<
@@ -15,20 +14,13 @@ typedef xor_combine_engine<
   linear_feedback_shift_engine<uint32_t, 32, 28, 3, 17>, 0> taus88;
 ```
 
-`taus88` is three linear-feedback-shift registers with different
-constants, advanced independently and XORed together. The template tower
-instantiates the same step function three times, once per constant set,
-and the compiler inlines and merges the copies into one small function.
-One commenter called this template-based compile-time programming and
-credited it with guaranteeing merged, optimal code *"even in a 1999 C++
-compiler"*. I [replied][hn-mine] that plain C functions with constant
-arguments ought to get the same treatment from any reasonably smart
-compiler. So I ran the experiment.
+`taus88` is three linear-feedback-shift registers with different constants, advanced independently and XORed together. The template tower instantiates the same step function three times, once per constant set, and the compiler inlines and merges the copies into one small function. One commenter called this template-based compile-time programming and credited it with guaranteeing merged, optimal code *"even in a 1999 C++ compiler"*. I [replied][hn-mine] that plain C functions with constant arguments ought to get the same treatment from any reasonably smart compiler.
+
+Do they? I ran the experiment.
 
 ## The contenders
 
-The C++ side is the real boost (1.92), whose LFSR step looks like this —
-for `w == 32` the `wordmask()` degenerates to all-ones:
+The C++ side is the real boost (1.92). Its LFSR step looks like this, and for `w == 32` the `wordmask()` degenerates to all-ones:
 
 ```cpp
 const UIntType b = (((value << q) ^ value) & wordmask()) >> (k - s);
@@ -36,9 +28,7 @@ const UIntType mask = (wordmask() << (w - k)) & wordmask();
 value = ((value & mask) << s) ^ b;
 ```
 
-The C side is one `static inline` function taking the same parameters as
-the template, computing `k - s` and the mask in its body exactly as the
-template does — nothing is precomputed by hand:
+The C side is one `static inline` function that takes the same parameters as the template, and computes `k - s` and the mask in its body exactly as the template does. I haven't precomputed anything by hand:
 
 ```c
 static inline uint32_t lfsr_step(uint32_t v, int k, int q, int s)
@@ -57,27 +47,15 @@ uint32_t taus88_next(taus88_state *st)
 }
 ```
 
-As a baseline for "working out the combination yourself" I also wrote
-L'Ecuyer's classic hand-specialised macro version of taus88.
+As a baseline for 'working out the combination yourself' I also wrote L'Ecuyer's classic hand-specialised macro version of taus88.
 
-Toolchain: GCC 16.2.1 and Clang 22.1.8 on x86-64 Linux, plus RISC-V
-(rv64gc) via `clang --target=riscv64-linux-gnu`. First, a functional
-check: seeded through boost's own value constructors with one shared
-initial state, all six binaries — boost via g++ and clang++, C via gcc
-and clang, the macro version, and a minimal template replica — produce
-the same ten outputs (first value 2450055554).
+The toolchain is GCC 16.2.1 and Clang 22.1.8 on x86-64 Linux, plus RISC-V (rv64gc) via `clang --target=riscv64-linux-gnu`. First, a functional check. I seeded everything through boost's own value constructors with one shared initial state. All six binaries (boost via g++ and clang++, C via gcc and clang, the macro version, and a minimal template replica) produce the same ten outputs (first value 2450055554).
 
-One methodological note: to compare code generation you do not need full
-binaries. LTO runs at link time, so disassembling the plain object files
-with `objdump -d` shows exactly what each compiler emitted for each
-translation unit. (The one exception is the LTO experiment below, where
-the link *is* the point.)
+You don't need full binaries to compare code generation. LTO runs at link time, so disassembling the plain object files with `objdump -d` shows exactly what each compiler emitted for each translation unit. (The one exception is the LTO experiment below, where the link *is* the point.)
 
 ## x86-64 at -O2: spot the difference
 
-Side-by-side disassembly of `taus88_next`, Godbolt style: boost C++
-templates on the left, plain C on the right, GCC 16 -O2. Rows marked
-`|`, `<`, `>` differ:
+Side-by-side disassembly of `taus88_next`, Godbolt style: boost C++ templates on the left, plain C on the right, GCC 16 -O2. Rows marked `|`, `<`, `>` differ:
 
 ```
 taus88_next:                            taus88_next:
@@ -116,20 +94,11 @@ taus88_next:                            taus88_next:
         ret                                     ret
 ```
 
-Twenty-eight instructions on each side, with the same operations and the
-same constants; the differences are register allocation and scheduling.
-Both sides even get the same mask-through-shift rewrite:
-`((v & 0xfffffffe) << 12)` becomes `(v << 12) & 0xffffe000` — that is
-the `andl $-8192`. The hand-written macro version produces the same code
-again. Clang 22 also emits 28 instructions for both versions, with
-matching operations and constants, again differing only in register
-allocation and scheduling.
+Twenty-eight instructions on each side, with the same operations and the same constants. The differences are register allocation and scheduling. Both sides even get the same mask-through-shift rewrite: `((v & 0xfffffffe) << 12)` becomes `(v << 12) & 0xffffe000`, that's the `andl $-8192`. The hand-written macro version produces the same code again. Clang 22 also emits 28 instructions for both versions, with matching operations and constants, and again they differ only in register allocation and scheduling.
 
 ## RISC-V at -O2: no difference to spot
 
-Cross-compiling with Clang for rv64gc, the C version and the template
-version emit identical instruction sequences — 28 instructions, same
-registers, same order:
+Cross-compiling with Clang for rv64gc, the C version and the template version emit identical instruction sequences. 28 instructions, same registers, same order:
 
 ```
         lw      a1, 0(a0)
@@ -162,24 +131,15 @@ registers, same order:
         ret
 ```
 
-One qualification: cross-compiling the real boost headers needs a
-RISC-V C++ standard library, which this machine lacks, so the RISC-V
-C++ side is the self-contained template replica. On x86-64 the replica
-compiles to assembly identical to real boost (GCC), which is why I
-consider it a fair stand-in here.
+There is a catch. Cross-compiling the real boost headers needs a RISC-V C++ standard library, and this machine doesn't have one. So the RISC-V C++ side is the self-contained template replica. On x86-64 the replica compiles to assembly identical to real boost (GCC), and I consider it a fair stand-in here.
 
 ## -O3 and -O1
 
--O3 changes nothing for this function: GCC's -O3 output is identical to
-its -O2 output, and Clang's -O3 differs from its -O2 only in register
-allocation. Going the other way, -O1 already suffices: both compilers
-fully inline and constant-fold the C version there.
+-O3 changes nothing for this function. GCC's -O3 output is identical to its -O2 output, and Clang's -O3 differs from its -O2 only in register allocation. In the other direction, -O1 already suffices: both compilers fully inline and constant-fold the C version there.
 
 ## The -O0 control
 
-With optimisation off, neither language gives you the merged function.
-The C version keeps three real calls, passing the constants in argument
-registers — and inside `lfsr_step` the shifts are variable:
+With optimisation off, neither language gives you the merged function. The C version keeps three real calls, passing the constants in argument registers, and inside `lfsr_step` the shifts are variable:
 
 ```
         movl    $12, %ecx
@@ -193,12 +153,7 @@ registers — and inside `lfsr_step` the shifts are variable:
         sall    %cl, %edx
 ```
 
-The C++ version at -O0 keeps a call tree five levels deep:
-`taus88_next` calls the outer `xor_combine_engine::operator()`, which
-calls the inner one, which calls each
-`linear_feedback_shift_engine::operator()`, and those even make a real
-call to a `wordmask()` function. But inside each instantiation the
-constants are immediates:
+The C++ version at -O0 keeps a call tree five levels deep. `taus88_next` calls the outer `xor_combine_engine::operator()`, which calls the inner one, which calls each `linear_feedback_shift_engine::operator()`, and those even make a real call to a `wordmask()` function. Inside each instantiation the constants are immediates:
 
 ```
         call    _ZN5boost...28ELi3ELi17EE8wordmaskEv
@@ -209,43 +164,21 @@ constants are immediates:
         andl    $-2097152, %eax
 ```
 
-So for these modern compilers, "even in a 1999 C++ compiler" is half
-right: template specialisations keep their constants at any optimisation
-level, but merging the instances into one tight function is the
-optimiser's work in both languages. What an actual 1999 compiler did, I
-leave to anyone with a working copy of one.
+For these modern compilers, "even in a 1999 C++ compiler" is half right. Template specialisations keep their constants at any optimisation level. Merging the instances into one tight function is the optimiser's work in both languages. (What an actual 1999 compiler did, I leave to anyone with a working copy of one.)
 
 ## When the compiler can't see the body
 
-These boost templates are defined in headers, so every translation unit
-that uses them can see their bodies. Plain C needs the same arrangement:
-the step function in a header — a plain `static` function suffices (that
-is the pre-C99 idiom; `static inline` just silences `-Wunused-function`
-in translation units that include the header without calling it) — or
-link-time optimisation. When I moved `lfsr_step` into its own `.c` file,
-GCC -O2
-still passed the constants in argument registers, but the separately
-compiled callee could not fold them: three calls remained, and the
-shifts stayed variable (`sall %cl`). Compiling both files with `-flto`
-and linking restores the identical 28-instruction, call-free body.
+These boost templates are defined in headers, so every translation unit that uses them can see their bodies. Plain C needs the same arrangement, or link-time optimisation. Put the step function in a header. A plain `static` function is enough. (That's the pre-C99 idiom; `static inline` just silences `-Wunused-function` in translation units that include the header without calling it.)
 
-Note this is the mechanism, not a guarantee: inlining and constant
-propagation remain heuristics, and a sufficiently large or
-sufficiently strange function will defeat them in either language. What
-I can claim is this function, these compilers, these flags.
+I moved `lfsr_step` into its own `.c` file to see what happens. GCC -O2 still passed the constants in argument registers, and the separately compiled callee could not fold them. Three calls remained, and the shifts stayed variable (`sall %cl`). Compiling both files with `-flto` and linking restores the identical 28-instruction, call-free body.
+
+None of this is guaranteed. Inlining and constant propagation are heuristics, and a sufficiently large or sufficiently strange function will defeat them in either language. I can only speak for this function, these compilers and these flags.
 
 ## Verdict
 
-For this function, on GCC 16 and Clang 22, the claim holds: with the
-function body visible at the call site and optimisation switched on
-(-O1 is enough), a C compiler produces essentially the same machine
-code from plain functions as it does from the template tower, and on
-RISC-V literally the same machine code. The template version showed no
-code-generation advantage in these tests. What it does buy is that the
-constants are checked and baked into each instantiation at compile time
-— in C, nothing stops a caller from passing run-time variables and
-silently losing the folded code — and that specialisation happens even
-at -O0.
+For this function, on GCC 16 and Clang 22, my claim holds. With the function body visible at the call site and optimisation switched on (-O1 is enough), a C compiler produces essentially the same machine code from plain functions as it does from the template tower. On RISC-V it's literally the same machine code. The template version showed no code-generation advantage in these tests.
+
+What do the templates buy you? The constants are checked and baked into each instantiation at compile time. In C, nothing stops a caller from passing run-time variables and silently losing the folded code. The specialisation also happens even at -O0.
 
 ## Reproduce
 
