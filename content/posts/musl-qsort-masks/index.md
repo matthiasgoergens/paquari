@@ -4,82 +4,72 @@ date = 2026-12-27
 description = "Aristotle reports that the masks added to musl's qsort after CVE-2026-40200 are never needed. Other checks of that kind turned out to be reachable."
 +++
 
-In April, musl fixed a memory bug in its `qsort` ([CVE-2026-40200](https://www.openwall.com/lists/oss-security/2026/04/10/13)). The bug had been there since 2011. musl is the C library in Alpine Linux, so that sort sits in an awful lot of containers. Along with the fix came a few extra lines that, according to the commit message, shouldn’t do anything. I wanted to know whether that’s true for every array, and not just for the ones somebody happened to try.
+In April, musl fixed a memory bug in its `qsort` ([CVE-2026-40200](https://www.openwall.com/lists/oss-security/2026/04/10/13)). The bug had been there since 2011. musl is the C library in Alpine Linux, so this sort is in a lot of containers. A second commit then made a small array of pointers on the stack a bit bigger and masked every index into it. According to the commit message, the masks do nothing unless there is another bug.
+
+I wanted to know whether that’s true for every array and every comparison function. Aristotle, an automated prover, reports that it is. But it didn’t give me the proof, so I can’t check it, and neither can you. Below I also describe a test that makes me take the report more seriously, and what it leaves open.
 
 ## The bug
 
-You only hit it with big arrays. On a 32-bit build of musl 1.2.5, 11,405,773 one-byte elements sort in about three seconds. Add one more element and the sort hangs; I gave up after 100 seconds. On a 64-bit machine you’d need 55,555,780,070,576 elements, by my arithmetic, so there the bug is a bit academic.
+You only hit the bug with big arrays. On a 32-bit build of musl 1.2.5, 11,405,773 one-byte elements sort in about three seconds. With one more element the sort hangs; I gave up after 100 seconds. On a 64-bit machine you’d need 55,555,780,070,576 elements. That number is arithmetic, I obviously haven’t tried it.
 
-Why such odd numbers? musl uses smoothsort, Dijkstra’s variant of heapsort. The array is kept as a row of heaps, and the sizes of those heaps are Leonardo numbers: 1, 1, 3, 5, 9, 15 and so on, each the sum of the previous two plus one. The sort remembers which sizes are currently in use in a bitset that’s two machine words wide, and a small helper looks for the next set bit.
+musl uses smoothsort, Dijkstra’s variant of heapsort. It keeps the array as a row of heaps next to each other. The heaps can only have certain sizes, the Leonardo numbers: 1, 1, 3, 5, 9, 15 and so on, each the sum of the previous two plus one. The position in that list, counted from 0, is called the order of a heap. The sort needs to know which orders are in the row at the moment, so it has a bitset with one bit per order, two machine words wide. To get from one heap to its neighbour, a small helper function looks for the next set bit and returns how far away it is.
 
-The helper got exactly one case wrong. When the next set bit was the lowest bit of the second word, it answered 0 instead of 32 (or 64). That matters when one heap is exactly 32 sizes bigger than its neighbour, and a heap of 11,405,773 elements next to a heap of one is just that. Depending on the data, the sort then either gets stuck, or it keeps stepping back through the array with the wrong stride, noting down where it’s been in a small array on the stack, until it has run off the end of both. (The announcement puts the limit at roughly 7 million elements. I couldn’t get it to fail below 11,405,774, but I only tried a handful of sizes.)
+The helper got one case wrong. When the next set bit was the lowest bit of the second word, it returned 0 instead of 32 (or 64 on a 64-bit machine). That happens when two neighbouring heaps are exactly 32 orders apart, for example a heap of 11,405,773 elements (order 33) next to a heap of one (order 1).
 
-Rich Felker fixed the helper, and then did something I quite like. In a second commit he made that stack array a bit bigger and masked every index into it, so that a write can’t land outside it even if the algorithm is wrong again. The commit message says that without any further bug the masks do nothing.
+An answer of 0 means that the sort doesn’t move on to the next heap. One loop walks from heap to heap to find the place for an element, and stores a pointer for each step in that small array on the stack. With an answer of 0 it takes the same step back through the data again and again, and stores a pointer each time. The array had room for 57 pointers on a 32-bit machine. Depending on the data, this loop stops early or runs past the end of the array. It doesn’t take a strange comparison function for that. If 11,405,774 elements are all equal except for a smaller one at the end, AddressSanitizer reports a write right behind the 57 pointers.
 
-That’s a precise claim about a piece of code. So, is it true?
+The loop that takes the heaps apart at the end uses the same helper, and with an answer of 0 it never finishes. That’s the hang.
 
-## Why not just test it?
+(The announcement puts the threshold beyond 7 million elements. By my count, two neighbouring heaps are first 32 orders apart at 11,405,774. The smaller sizes I tried all sorted, but I only tried a handful.)
 
-Tests with small arrays can’t find this bug, because small arrays don’t have it. And size isn’t the only problem. `qsort` calls a comparison function that you supply, and nothing forces that function to make sense. It can contradict itself. That’s not just a theoretical worry: in January 2024 [Qualys showed](https://www.qualys.com/2024/01/30/qsort.txt) that glibc’s `qsort` could, under the right conditions, read and write out of bounds when the comparison function wasn’t transitive.
+Rich Felker fixed the helper in one commit and added the masks in the next. With the masks, the sort can’t write outside the pointer array, even if that loop runs away again. They don’t protect the data being sorted.
 
-So I’d like to know that the sort stays inside its memory for every size and for every comparison function, including the broken ones.
+## You can shrink the bug
 
-I tried the free tools first. CBMC, which checks every possible run up to a limit you give it, managed arrays of up to 2 elements in ten minutes. At 6 elements it ran out of 15 GB of memory. Frama-C’s automatic analysis did better and got to 32 elements. At 1,000 it reported problems that it couldn’t rule out, and it hadn’t finished when I stopped it after 100 seconds.
+The bug sits at the boundary between two machine words, and nothing in the algorithm needs those words to have 32 or 64 bits. So I took `qsort.c` from musl 1.2.5 and changed the bitset to two words of 8 bits each. Now two neighbouring heaps only have to be 8 orders apart, and that takes 109 + 1 = 110 elements.
 
-Somebody else had a go at smoothsort in SPARK, and [their README](https://github.com/RobertBoettcherSF/Ada-SPARK-Smoothsort) is refreshingly frank about it. The proof covers up to 64 elements, and the second half of the algorithm is replaced by a simple scan, because they found the real thing intractable in reasonable time.
+With this version, an ordinary test with an ordinary comparison function finds the bug: 109 elements sort, 110 hang. Nobody ever shipped a musl with 8-bit words here, but it has the same bug as the real one. If you have code with a special case at a word boundary, it’s cheap to make the words tiny and run your normal tests again. I’ll be using that again.
 
-To be fair to these tools: an expert with enough patience could write down the invariants by hand and do the proof in Frama-C or something similar. I’m not that patient.
+I cut down the current `qsort.c` in the same way, with the pointer array scaled down to match, and added a check at each mask. For every size from 0 to 1,000, with seven comparison functions, most of them nonsense, no mask ever changed an index.
 
-## Asking Aristotle
+## What the tests leave open
 
-Aristotle is Harmonic’s prover. You give it C code and say in English what should hold, and it tries to prove that in Lean or to find a counterexample. (Full disclosure: Harmonic gave me free credits, and they’ve asked whether I’d write something about what I did with them.)
+That still isn’t an answer to my question. There are more sizes than I can try, and `qsort` calls a comparison function that you supply. The C standard asks for a consistent one, but nothing enforces that, and people get it wrong. In January 2024, [Qualys showed](https://www.qualys.com/2024/01/30/qsort.txt) that glibc’s `qsort` could, under the right conditions, read and write out of bounds when the comparison function wasn’t transitive. So I’m asking for more than the standard does: musl’s sort should stay inside its memory for every size and for every comparison function, including broken ones.
 
-I handed it musl’s current `qsort.c`, unchanged, with one page of specification. The page says what the caller promises: the array is real memory, its size doesn’t overflow, and the comparison function returns and doesn’t scribble over the array. Nothing else. In particular the comparison function may return any `int` it likes at each call.
+I tried two free tools on the real file. CBMC checks every possible run up to a limit you give it. Up to 2 elements took it ten minutes, and up to 6 elements it ran out of 15 GB of memory. Frama-C’s automatic analysis got to 32 elements. Up to 1,000 it reported problems that it couldn’t rule out, and it hadn’t finished when I stopped it after 100 seconds. Somebody who knows Frama-C well could write down the invariants by hand and might prove the whole thing. I haven’t tried that.
 
-It took an hour and three quarters. For any number of elements, any element size and any contents, Aristotle reports as proved:
+Somebody else has worked on smoothsort in SPARK. According to [their README](https://github.com/RobertBoettcherSF/Ada-SPARK-Smoothsort), the proof covers up to 64 elements, and the second half of the algorithm is replaced by a simple scan, because they found the real one intractable in reasonable time.
 
-First, a call has no undefined behaviour, whatever the comparison function answers. Second, the array ends up with the same elements it started with, again whatever the comparison function answers. So a broken comparison function gets you a useless order, but it doesn’t lose or duplicate anything. Third, if the comparison function is consistent, the result is sorted.
+## What Aristotle reports
 
-And the masks? According to Aristotle they never do anything. The index always stays between 1 and 112, so with the helper fixed, the old array with its 113 entries would have been big enough. For this one, Aristotle worked on a copy of the file with a check added at each of the five masks, because the claim is about a value in the middle of the code. The checks are the only difference between the two files.
+Aristotle is made by Harmonic. You give it C code and say in English what should hold, and it tries to prove that in Lean or to find a counterexample. (Harmonic gave me free credits and asked whether I’d write about what I did with them.)
 
-That was for 64 bits. But 32-bit machines are where you could actually run into the bug, so I asked again about a copy of the file in which sizes have 32 bits. The specification is otherwise the same, and Aristotle reports the same results, for every array that fits into 2^31 - 1 bytes. There the index stays between 1 and 56, and the old array had 57 entries.
+I gave it musl’s current `qsort.c`, unchanged, with one page of specification. The caller promises that the array is real memory, that its size doesn’t overflow, and that the comparison function returns and doesn’t write to the array. The comparison function may return any `int` it likes at each call.
 
-## Asking about the broken version
+After an hour and three quarters, Aristotle reported these results as proved, for any number of elements, any element size and any contents. A call has no undefined behaviour, whatever the comparison function answers. The array ends up with the same elements it started with, again whatever the comparison function answers, so a broken one can spoil the order but can’t lose or duplicate anything. If the comparison function is consistent, the result is sorted.
 
-A proof of the wrong statement isn’t worth much, and I’m quite capable of writing down the wrong statement. So I also asked the same question about code where the answer should be no.
+It also reports that the masks never change an index into the pointer array. (Index 0 is used too, but without a mask.) At the masks the index always stays between 1 and 112, so the old array with its 113 entries would have been big enough. This claim is about a value in the middle of the code, so Aristotle worked on a copy of the file with a check added at each of the five masks. The checks are the only difference.
 
-The old version is awkward for that, because nobody can run an example with 55 trillion elements. But the bug sits at the boundary between two machine words, and there’s nothing sacred about 64 bits. I took `qsort.c` from musl 1.2.5 and changed the bitset to two words of 8 bits each. Now the bug should show up as soon as one heap is 8 sizes bigger than its neighbour, and that takes 109 + 1 = 110 elements. (To be clear, nobody ever shipped this version. I made it for this experiment.)
+On 32-bit machines the bug is within reach, so I asked again about a copy in which sizes have 32 bits. Aristotle reports the same results for every array that fits into 2^31 - 1 bytes. There the index stays between 1 and 56, and the old array had 57 entries.
 
-Aristotle got the specification and the file, but not my prediction. It answered that the claim is false, that 110 is the smallest size where it fails, and it reports a proof that everything up to 109 elements is fine. It also sent a small C program, with a comparison function that always answers 1. Run that with 110 elements and the sort hands the comparison function a pointer to one element before the start of the array. AddressSanitizer agrees.
+For C code, Aristotle returned the formal statements and a report, but no proofs. As far as I can tell, the statements say what I asked for. Whether they have been proved, I only know from the report.
 
-In hindsight, you don’t need a prover to find this bug at all. Once the words are 8 bits wide, an ordinary test with an ordinary comparison function hangs at 110 elements. If you have code with a special case at a word boundary, making the words tiny is a cheap trick, and I’ll be using it again.
+## Asking about broken code
 
-I also asked about version 1.2.5 exactly as released, with 64-bit words. I stopped that run after 32 hours, and Aristotle still hadn’t settled whether it is safe for every size. It does report a proof that up to 55,555,780,070,575 elements are safe, under two assumptions that it added itself. That is one below the size I’d worked out, which I hadn’t told it. But it sent neither the proof nor a counterexample for the next size, so I don’t count this run as confirming the bug.
+I could have written a specification that is true of any sort, broken or not. So I gave Aristotle the same safety claim for the version with 8-bit words, up to 1,000 elements, without telling it what I expected.
 
-## Other checks that should never be needed
+It answered that the claim is false, that 110 is the smallest size where it fails, and that it had proved everything up to 109 elements safe. It also sent a small C program that shows the failure. The comparison function in there always answers 1. With 110 elements, the sort hands it a pointer to one element before the start of the array. You can check this one yourself: [counterexample.c](counterexample.c) has the 8-bit version of the sort and the program in one file. Compile it, and run it with 109 and with 110. If you’d rather hear it from AddressSanitizer, compile with `-DNO_GUARD -fsanitize=address`, and it reports the bad read.
 
-The masks made me curious about similar code elsewhere: a check whose author says that it should never fire. I haven’t asked Aristotle about any of the ones below. Reading the code and running a few tests was enough.
+So the specification does rule out this bug. Whether the other proofs are right is a separate question, and I can’t answer it.
 
-musl has a second one, in `iconv`. In February 2025 [a bug in the EUC-KR decoder](https://openwall.com/lists/musl/2025/02/13/1) was fixed. For some broken input the decoder came up with a number that isn’t a character. The UTF-8 encoder answered with -1, and `iconv` added that to its output pointer, which then moved backwards. As with `qsort`, there were two commits. One fixes the decoder, and the other adds a check after the encoder, with a comment that says “This failure condition should be unreachable”.
+I also asked about version 1.2.5 exactly as released, with 64-bit words. I stopped that run after 32 hours, and Aristotle still hadn’t settled whether the code is safe for every size. It does report a proof that up to 55,555,780,070,575 elements are safe, under two assumptions that it added itself. That is one below the size I’d worked out, which I hadn’t told it. But it sent neither the proof nor a counterexample for the next size, so I don’t count this run as confirming the bug.
 
-It was reachable. The decoder for GB18030, the Chinese standard encoding, had the same problem. The four bytes E3 32 9A 35 are the correct encoding of U+10FFFF, the very last code point, and the decoder turned them into 0x13404B, which is well past the end of Unicode. musl 1.2.5 doesn’t have the check yet, and there these bytes make `iconv` write in front of its output buffer. (I tried it with a real build.) In 1.2.6 the check catches it. The decoder itself was only fixed ten days after that release, because it was [absurdly slow](https://seclists.org/oss-sec/2026/q2/16) and got some characters wrong.
+## What’s missing
 
-As far as I can tell, nobody has pointed out that the memory bug was there, too. The announcement from 2025 only names EUC-KR, and its workaround for static binaries only switches off EUC-KR. With today’s decoders I fed every two-byte sequence of musl’s East Asian encodings and every four-byte sequence of GB18030 through `iconv`, and the check doesn’t fire any more.
+None of the results say that the sort finishes. They say what’s true if the call returns. The original bug often shows up as an endless loop, so I’d like to see that gap closed.
 
-SQLite even has macros for this, `ALWAYS()` and `NEVER()`. The one I like best is in [the merge sort for changed pages](https://github.com/sqlite/sqlite/blob/master/src/pcache.c). The comment says that a database can’t have more than 2^31 pages, so 31 buckets are enough, and that there’s one extra bucket “to catch overflow in case something ever changes to make the previous sentence incorrect”. Something did change: since [version 3.45.0](https://sqlite.org/releaselog/3_45_0.html) the default limit is 4,294,967,294 pages. And the extra bucket doesn’t work. The first time it’s needed it’s still empty, and the merge function follows a null pointer. I cut the number of buckets down to 4, and the sort crashed at the eighth page. With the real 32 buckets you’d need more than a terabyte of changed pages in memory at once, so I wouldn’t lose any sleep over it.
+The 32-bit result isn’t about a real 32-bit build. Only the sizes in that copy have 32 bits, and pointers still have 64. (The copy does keep the bug: if I make the same change to musl 1.2.5, it goes wrong at 11,405,774 elements, too.) All the results use the plain C version of musl’s bit-counting helper, not the assembly instruction that a real x86-64 build uses.
 
-zlib does it better. When it builds its decoding tables, it checks that they fit into 1,332 and 400 entries. Those limits come from [a program that ships with zlib](https://github.com/madler/zlib/blob/master/examples/enough.c) and covers every possible code, all 18,418,653,064,601,104 of them for the bigger table. It takes less than a second, and it gets exactly 1,332 and 400. So that check really can’t fire, and anybody can confirm it.
-
-CPython mostly goes the other way. Many of its claims are asserts, which normal builds leave out. Others are marked `Py_UNREACHABLE()`, and with GCC or Clang a normal build then lets the compiler assume that the claim is true. If it’s wrong, you get undefined behaviour instead of an error. Such claims do turn out wrong now and then: the tree behind `contextvars` had an iterator with room for 7 levels, until [somebody noticed in 2022](https://mail.python.org/pipermail/python-checkins/2022-May/176696.html) that there can be 8.
-
-## What this doesn’t show
-
-Aristotle didn’t prove that the sort ever finishes. All the results say what’s true if the call returns. For a bug that shows up as an infinite loop, that’s a gap I’d like to see closed.
-
-The 32-bit result isn’t about a real 32-bit build. Only the sizes in that copy have 32 bits, and pointers still have 64. (The copy does keep the bug: if I make the same change to musl 1.2.5, it goes wrong at 11,405,774 elements, too.) And all the proofs use the plain C version of musl’s bit-counting helper, not the assembly instruction that a real x86-64 build uses.
-
-You can’t check the proofs yourself, and neither can I. For C code, Aristotle gave me the formal statements and a report, but not the proofs. So where I say that something is proved, that’s what Aristotle reports. As far as I can tell the statements say what I asked for. What you can check is the counterexample: [counterexample.c](counterexample.c) has the 8-bit version of the sort and the small program in one file. Compile it, and run it with 109 and with 110 elements.
-
-Then there’s the compiler. The proofs are about a model of C with the standard aliasing rules. musl switches those rules off with `-fno-strict-aliasing`. As far as I can tell that only makes more programs legal, so it shouldn’t hurt, but Aristotle explicitly doesn’t cover it. And `memcpy` is assumed to work.
+musl is compiled with `-fno-strict-aliasing`, and Aristotle’s results assume the standard aliasing rules instead. As far as I can tell that only makes more programs legal, so it shouldn’t hurt, but Aristotle explicitly doesn’t cover it. `memcpy` is assumed to work.
 
 I haven’t found an earlier proof of this sort, but I’ve only done a few searches. If you know of one, please tell me.
